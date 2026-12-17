@@ -1,12 +1,10 @@
-import { type Customer, type Label, type QuickReply, type Reminder, type AISettings } from "~/types"
+import { type Customer, type Label, type QuickReply } from "~/types"
 
 // Storage keys
 const STORAGE_KEYS = {
   CUSTOMERS: "wa_helper_customers",
   LABELS: "wa_helper_labels",
   QUICK_REPLIES: "wa_helper_quick_replies",
-  REMINDERS: "wa_helper_reminders",
-  AI_SETTINGS: "wa_helper_ai_settings",
   THEME: "wa_helper_theme",
   SIDEBAR_STATE: "wa_helper_sidebar_state",
 } as const
@@ -125,57 +123,6 @@ class StorageService {
     return replies.find((r) => r.shortcut === shortcut) ?? null
   }
 
-  // Reminder operations
-  async getReminders(): Promise<Reminder[]> {
-    return (await this.get<Reminder[]>(STORAGE_KEYS.REMINDERS)) ?? []
-  }
-
-  async getPendingReminders(): Promise<Reminder[]> {
-    const reminders = await this.getReminders()
-    return reminders.filter((r) => r.status === "pending")
-  }
-
-  async getTodayReminders(): Promise<Reminder[]> {
-    const reminders = await this.getReminders()
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    const tomorrow = new Date(today)
-    tomorrow.setDate(tomorrow.getDate() + 1)
-
-    return reminders.filter(
-      (r) =>
-        r.status === "pending" &&
-        r.scheduledAt >= today.getTime() &&
-        r.scheduledAt < tomorrow.getTime()
-    )
-  }
-
-  async saveReminder(reminder: Reminder): Promise<void> {
-    const reminders = await this.getReminders()
-    const index = reminders.findIndex((r) => r.id === reminder.id)
-    if (index >= 0) {
-      reminders[index] = reminder
-    } else {
-      reminders.push(reminder)
-    }
-    await this.set(STORAGE_KEYS.REMINDERS, reminders)
-  }
-
-  async deleteReminder(id: string): Promise<void> {
-    const reminders = await this.getReminders()
-    const filtered = reminders.filter((r) => r.id !== id)
-    await this.set(STORAGE_KEYS.REMINDERS, filtered)
-  }
-
-  // AI Settings operations
-  async getAISettings(): Promise<AISettings | null> {
-    return await this.get<AISettings>(STORAGE_KEYS.AI_SETTINGS)
-  }
-
-  async saveAISettings(settings: AISettings): Promise<void> {
-    await this.set(STORAGE_KEYS.AI_SETTINGS, settings)
-  }
-
   // Theme operations
   async getTheme(): Promise<"light" | "dark"> {
     return (await this.get<"light" | "dark">(STORAGE_KEYS.THEME)) ?? "light"
@@ -200,8 +147,6 @@ class StorageService {
       customers: await this.getCustomers(),
       labels: await this.getLabels(),
       quickReplies: await this.getQuickReplies(),
-      reminders: await this.getReminders(),
-      aiSettings: await this.getAISettings(),
       exportedAt: Date.now(),
       version: "1.0.0",
     }
@@ -214,8 +159,6 @@ class StorageService {
     if (data.customers) await this.set(STORAGE_KEYS.CUSTOMERS, data.customers)
     if (data.labels) await this.set(STORAGE_KEYS.LABELS, data.labels)
     if (data.quickReplies) await this.set(STORAGE_KEYS.QUICK_REPLIES, data.quickReplies)
-    if (data.reminders) await this.set(STORAGE_KEYS.REMINDERS, data.reminders)
-    if (data.aiSettings) await this.set(STORAGE_KEYS.AI_SETTINGS, data.aiSettings)
   }
 
   // Clear all data
@@ -223,8 +166,6 @@ class StorageService {
     await this.remove(STORAGE_KEYS.CUSTOMERS)
     await this.remove(STORAGE_KEYS.LABELS)
     await this.remove(STORAGE_KEYS.QUICK_REPLIES)
-    await this.remove(STORAGE_KEYS.REMINDERS)
-    await this.remove(STORAGE_KEYS.AI_SETTINGS)
   }
 }
 

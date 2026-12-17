@@ -28,3 +28,10 @@ export interface CustomerSummary {
   lastContactedAt?: number
   isVIP: boolean
 }
+
+export interface ConversationMessage {
+  id: string
+  sender: "me" | "them"
+  content: string
+  timestamp: number
+}

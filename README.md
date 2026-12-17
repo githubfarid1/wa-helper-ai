@@ -1,17 +1,13 @@
-# WA Helper AI
+# WA Helper
 
-AI-powered productivity assistant for WhatsApp Web.
+Productivity assistant for WhatsApp Web.
 
 ## Features
 
 - 📝 **Customer Notes** - Add notes to each WhatsApp contact
 - 🏷️ **Labels** - Custom labels (VIP, Prospect, Paid, etc.)
 - ⚡ **Quick Reply** - Reusable message templates with variables
-- 🤖 **AI Reply** - Generate smart replies using AI
-- 📊 **AI Summary** - Summarize conversations instantly
-- ⏰ **Follow-up Reminders** - Never miss a follow-up
-- 🔍 **Search** - Find customers by name, label, notes, or phone
-- 📤 **Export/Import** - Backup and restore your data
+- 💾 **Local Storage** - All data stored locally in your browser
 
 ## Tech Stack
 
@@ -26,8 +22,8 @@ AI-powered productivity assistant for WhatsApp Web.
 
 ### Prerequisites
 
-- Node.js 18+ 
-- npm or pnpm
+- Node.js 18+
+- npm
 
 ### Development
 
@@ -35,38 +31,44 @@ AI-powered productivity assistant for WhatsApp Web.
 # Install dependencies
 npm install
 
-# Start development server
+# Start development server (auto-rebuild on changes)
 npm run dev
 ```
 
 ### Build for Production
 
 ```bash
-# Build the extension
 npm run build
-
-# Package for distribution
-npm run package
 ```
 
 ### Load in Chrome
 
 1. Open `chrome://extensions`
-2. Enable "Developer mode" (top right)
-3. Click "Load unpacked"
+2. Enable **Developer mode** (toggle at bottom left)
+3. Click **Load unpacked**
 4. Select the `build/chrome-mv3-prod` folder
+5. Open `https://web.whatsapp.com/`
+
+### Load in Microsoft Edge
+
+1. Open `edge://extensions`
+2. Enable **Developer mode** (toggle at bottom left)
+3. Click **Load unpacked**
+4. Select the `build/chrome-mv3-prod` folder
+5. Open `https://web.whatsapp.com/`
+
+> **Note:** Edge uses the same build as Chrome since it's Chromium-based.
 
 ## Project Structure
 
 ```
 src/
 ├── components/          # Shared UI components
-│   └── ui/             # shadcn/ui components
+│   └── ui/             # Base UI components
 ├── content/            # Content script components
-│   └── panels/         # Sidebar panels
+│   └── panels/         # Sidebar panels (Customer, Quick Reply)
 ├── hooks/              # Custom React hooks
 ├── services/           # Business logic
-│   ├── ai/            # AI provider abstraction
 │   ├── storage/       # Chrome storage wrapper
 │   └── whatsapp/      # WhatsApp DOM interaction
 ├── storage/            # Zustand stores
@@ -79,57 +81,45 @@ src/
 └── background.ts       # Background service worker
 ```
 
-## AI Providers
-
-WA Helper AI supports multiple AI providers:
-
-- **OpenAI** - GPT-4, GPT-3.5
-- **Gemini** - Google AI
-- **Anthropic** - Claude
-- **OpenRouter** - Multi-model gateway
-- **Ollama** - Local LLMs
-
-Configure your API keys in the extension settings.
-
 ## Usage
 
-1. Open WhatsApp Web
-2. The WA Helper AI sidebar will appear on the right
-3. Click on any chat to view customer info
-4. Use the navigation icons to switch between features
+### Customer Notes
+
+1. Open a chat in WhatsApp Web
+2. The sidebar appears on the right
+3. Click **Tambah Customer** to create a customer record
+4. Fill in notes: favorite product, last order, shipping preference, etc.
+5. Add labels (VIP, Prospect, Paid, etc.)
 
 ### Quick Reply
 
-Type `/` followed by your shortcut to insert templates:
-- `/price` - Price inquiry response
-- `/tracking` - Tracking number template
-- `/thanks` - Thank you message
+1. Click the 💬 icon in the sidebar
+2. Click **New** to create a template
+3. Set a shortcut (e.g., `/price`) and content
+4. Use `{{variable}}` syntax for dynamic values
+5. Click a template to insert it into the chat
 
-### AI Features
+### Labels
 
-1. Click the ✨ icon in the sidebar
-2. Select a chat
-3. Click "Generate Reply" or "AI Summary"
-4. Review and insert the generated content
+Default labels are created automatically:
+- **VIP** - Important customers
+- **Prospect** - Potential customers
+- **Paid** - Completed payment
+- **Unpaid** - Pending payment
+- **Reseller** - Resellers
+- **Repeat Customer** - Returning customers
 
-### Reminders
+Add custom labels in Settings → Labels.
 
-1. Open a customer chat
-2. Click the bell icon
-3. Choose when to be reminded
-4. Get Chrome notifications at the scheduled time
+## Data Storage
 
-## Security
+All data is stored locally using `chrome.storage.local`:
+- Customer records with notes
+- Labels
+- Quick reply templates
 
-- API keys are encrypted in Chrome Storage
-- No external analytics or tracking
-- No automatic message sending
-- Only reads visible messages (no scraping)
+No data is sent to external servers.
 
 ## License
 
 MIT
-
-## Support
-
-For issues and feature requests, please open an issue on GitHub.

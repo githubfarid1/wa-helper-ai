@@ -13,29 +13,26 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs"
 import {
   Settings,
   Palette,
-  Sparkles,
   Users,
   Tag,
   MessageSquare,
   Download,
   Upload,
   Trash,
-  Save,
   Plus,
-  Edit,
-  X,
-  Check,
+  Moon,
+  Sun,
+  FileJson,
+  FileSpreadsheet,
 } from "lucide-react"
-import { ExportDialog } from "~/components/export-dialog"
-import { ImportDialog } from "~/components/import-dialog"
 import { QuickReplyEditor } from "~/components/quick-reply-editor"
 import { storage } from "~/services/storage"
-import { type AIProviderType, type LabelColor, LABEL_COLORS } from "~/types"
+import { type LabelColor, LABEL_COLORS } from "~/types"
+import { downloadFile, toCSV, formatDate, parseCSV, generateId } from "~/utils"
 import "~/styles/globals.css"
 
 export default function OptionsPage() {
-  const { theme, toggleTheme, aiSettings, setActiveProvider, updateProviderConfig } =
-    useSettingsStore()
+  const { theme, toggleTheme } = useSettingsStore()
   const { customers, loadCustomers } = useCustomerStore()
   const { labels, loadLabels, addLabel, deleteLabel } = useLabelStore()
   const {
@@ -46,19 +43,11 @@ export default function OptionsPage() {
   } = useQuickReplyStore()
 
   const [activeTab, setActiveTab] = useState("general")
-  const [showExport, setShowExport] = useState(false)
-  const [showImport, setShowImport] = useState(false)
   const [showQuickReplyEditor, setShowQuickReplyEditor] = useState(false)
 
   // Label form
   const [newLabelName, setNewLabelName] = useState("")
   const [newLabelColor, setNewLabelColor] = useState<LabelColor>("blue")
-
-  // AI Provider form
-  const [apiKey, setApiKey] = useState("")
-  const [baseUrl, setBaseUrl] = useState("")
-  const [model, setModel] = useState("")
-  const [saveSuccess, setSaveSuccess] = useState(false)
 
   useEffect(() => {
     loadData()
@@ -78,44 +67,105 @@ export default function OptionsPage() {
     setNewLabelName("")
   }
 
-  const handleSaveProvider = async () => {
-    const provider = aiSettings.activeProvider
-    await updateProviderConfig(provider, {
-      apiKey: apiKey || undefined,
-      baseUrl: baseUrl || undefined,
-      model: model || undefined,
-    })
-    setSaveSuccess(true)
-    setTimeout(() => setSaveSuccess(false), 2000)
+  const handleExportJSON = () => {
+    const data = JSON.stringify(customers, null, 2)
+    downloadFile(data, `wa-helper-customers-${formatDate(Date.now())}.json`)
   }
 
-  const handleImport = async (importedCustomers: any[]) => {
-    for (const customer of importedCustomers) {
-      await storage.saveCustomer(customer)
+  const handleExportCSV = () => {
+    const getLabelNames = (labelIds: string[]) => {
+      return labelIds
+        .map((id) => labels.find((l) => l.id === id)?.name || "")
+        .filter(Boolean)
+        .join(", ")
     }
-    await loadCustomers()
+
+    const headers = ["Name", "Phone", "Labels", "VIP", "Favorite Product", "Last Order", "Notes", "Created"]
+    const rows = customers.map((c) => [
+      c.name,
+      c.phone,
+      getLabelNames(c.labels),
+      c.isVIP ? "Yes" : "No",
+      c.notes.favoriteProduct || "",
+      c.notes.lastOrder || "",
+      c.notes.internalRemark || "",
+      formatDate(c.createdAt),
+    ])
+
+    const csv = toCSV([headers, ...rows])
+    downloadFile(csv, `wa-helper-customers-${formatDate(Date.now())}.csv`, "text/csv")
   }
 
-  const providers: { id: AIProviderType; name: string; description: string }[] = [
-    { id: "openai", name: "OpenAI", description: "GPT-4, GPT-3.5" },
-    { id: "gemini", name: "Gemini", description: "Google AI" },
-    { id: "anthropic", name: "Anthropic", description: "Claude" },
-    { id: "openrouter", name: "OpenRouter", description: "Multi-model" },
-    { id: "ollama", name: "Ollama", description: "Local LLM" },
-  ]
+  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    const reader = new FileReader()
+    reader.onload = async (event) => {
+      try {
+        const content = event.target?.result as string
+
+        if (file.name.endsWith(".json")) {
+          const data = JSON.parse(content)
+          const imported = Array.isArray(data) ? data : [data]
+          for (const customer of imported) {
+            await storage.saveCustomer({
+              id: customer.id || generateId(),
+              phone: customer.phone || "",
+              name: customer.name || "Unknown",
+              labels: customer.labels || [],
+              notes: customer.notes || { customFields: {} },
+              createdAt: customer.createdAt || Date.now(),
+              updatedAt: customer.updatedAt || Date.now(),
+              isVIP: customer.isVIP || false,
+            })
+          }
+        } else if (file.name.endsWith(".csv")) {
+          const rows = parseCSV(content)
+          if (rows.length < 2) return
+
+          const headers = rows[0].map((h) => h.toLowerCase())
+          for (let i = 1; i < rows.length; i++) {
+            const row = rows[i]
+            const customer: any = {
+              id: generateId(),
+              name: "",
+              phone: "",
+              labels: [],
+              notes: { customFields: {} },
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+              isVIP: false,
+            }
+
+            headers.forEach((header, index) => {
+              const value = row[index] || ""
+              if (header.includes("name")) customer.name = value
+              if (header.includes("phone")) customer.phone = value
+              if (header.includes("vip")) customer.isVIP = value.toLowerCase() === "yes"
+              if (header.includes("notes")) customer.notes.internalRemark = value
+            })
+
+            if (customer.name || customer.phone) {
+              await storage.saveCustomer(customer)
+            }
+          }
+        }
+
+        await loadCustomers()
+      } catch (err) {
+        console.error("Import failed:", err)
+      }
+    }
+    reader.readAsText(file)
+  }
 
   return (
     <div className="min-h-screen bg-background p-8">
       <div className="max-w-4xl mx-auto">
         {/* Header */}
         <div className="flex items-center gap-3 mb-8">
-          <Sparkles className="h-8 w-8 text-primary" />
-          <div>
-            <h1 className="text-2xl font-bold">WA Helper AI Settings</h1>
-            <p className="text-sm text-muted-foreground">
-              Manage your extension preferences
-            </p>
-          </div>
+          <h1 className="text-2xl font-bold">WA Helper Settings</h1>
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
@@ -123,10 +173,6 @@ export default function OptionsPage() {
             <TabsTrigger value="general" className="gap-2">
               <Settings className="h-4 w-4" />
               General
-            </TabsTrigger>
-            <TabsTrigger value="ai" className="gap-2">
-              <Sparkles className="h-4 w-4" />
-              AI Providers
             </TabsTrigger>
             <TabsTrigger value="labels" className="gap-2">
               <Tag className="h-4 w-4" />
@@ -153,13 +199,15 @@ export default function OptionsPage() {
               </CardHeader>
               <CardContent>
                 <div className="flex items-center justify-between">
-                  <div>
-                    <p className="font-medium">Theme</p>
-                    <p className="text-sm text-muted-foreground">
-                      Choose light or dark mode
-                    </p>
+                  <div className="flex items-center gap-2">
+                    {theme === "dark" ? (
+                      <Moon className="h-4 w-4" />
+                    ) : (
+                      <Sun className="h-4 w-4" />
+                    )}
+                    <span className="text-sm">Theme</span>
                   </div>
-                  <Button variant="outline" onClick={toggleTheme}>
+                  <Button variant="outline" size="sm" onClick={toggleTheme}>
                     Switch to {theme === "dark" ? "Light" : "Dark"} Mode
                   </Button>
                 </div>
@@ -192,93 +240,6 @@ export default function OptionsPage() {
             </Card>
           </TabsContent>
 
-          {/* AI Provider Settings */}
-          <TabsContent value="ai" className="space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Sparkles className="h-5 w-5" />
-                  AI Provider
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-2 gap-3">
-                  {providers.map((provider) => (
-                    <div
-                      key={provider.id}
-                      className={`p-4 rounded-lg cursor-pointer transition-all ${
-                        aiSettings.activeProvider === provider.id
-                          ? "bg-primary/10 border-2 border-primary"
-                          : "border-2 border-transparent hover:border-muted-foreground/20"
-                      }`}
-                      onClick={() => setActiveProvider(provider.id)}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="font-medium">{provider.name}</p>
-                          <p className="text-sm text-muted-foreground">
-                            {provider.description}
-                          </p>
-                        </div>
-                        {aiSettings.activeProvider === provider.id && (
-                          <Check className="h-5 w-5 text-primary" />
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Provider Configuration</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">API Key</label>
-                  <Input
-                    type="password"
-                    value={apiKey}
-                    onChange={(e) => setApiKey(e.target.value)}
-                    placeholder="Enter your API key"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">
-                    Base URL (optional)
-                  </label>
-                  <Input
-                    value={baseUrl}
-                    onChange={(e) => setBaseUrl(e.target.value)}
-                    placeholder="https://api.openai.com/v1"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">Model</label>
-                  <Input
-                    value={model}
-                    onChange={(e) => setModel(e.target.value)}
-                    placeholder="gpt-4"
-                  />
-                </div>
-                <Button onClick={handleSaveProvider}>
-                  {saveSuccess ? (
-                    <>
-                      <Check className="h-4 w-4 mr-2" />
-                      Saved!
-                    </>
-                  ) : (
-                    <>
-                      <Save className="h-4 w-4 mr-2" />
-                      Save Configuration
-                    </>
-                  )}
-                </Button>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
           {/* Labels Settings */}
           <TabsContent value="labels" className="space-y-6">
             <Card>
@@ -303,7 +264,7 @@ export default function OptionsPage() {
                     }
                     className="px-3 py-2 border rounded-md"
                   >
-                    {Object.entries(LABEL_COLORS).map(([color, hex]) => (
+                    {Object.entries(LABEL_COLORS).map(([color]) => (
                       <option key={color} value={color}>
                         {color}
                       </option>
@@ -434,22 +395,40 @@ export default function OptionsPage() {
                   <Button
                     variant="outline"
                     className="h-24"
-                    onClick={() => setShowExport(true)}
+                    onClick={handleExportJSON}
                   >
                     <div className="flex flex-col items-center gap-2">
-                      <Download className="h-6 w-6" />
-                      <span>Export Data</span>
+                      <FileJson className="h-6 w-6" />
+                      <span>Export JSON</span>
                     </div>
                   </Button>
                   <Button
                     variant="outline"
                     className="h-24"
-                    onClick={() => setShowImport(true)}
+                    onClick={handleExportCSV}
                   >
                     <div className="flex flex-col items-center gap-2">
-                      <Upload className="h-6 w-6" />
-                      <span>Import Data</span>
+                      <FileSpreadsheet className="h-6 w-6" />
+                      <span>Export CSV</span>
                     </div>
+                  </Button>
+                </div>
+
+                <div>
+                  <input
+                    type="file"
+                    accept=".json,.csv"
+                    onChange={handleImport}
+                    className="hidden"
+                    id="import-file"
+                  />
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => document.getElementById("import-file")?.click()}
+                  >
+                    <Upload className="h-4 w-4 mr-2" />
+                    Import Customers
                   </Button>
                 </div>
               </CardContent>
@@ -465,7 +444,7 @@ export default function OptionsPage() {
               <CardContent>
                 <p className="text-sm text-muted-foreground mb-4">
                   This will permanently delete all your data including
-                  customers, labels, templates, and settings.
+                  customers, labels, and templates.
                 </p>
                 <Button
                   variant="destructive"
@@ -488,26 +467,6 @@ export default function OptionsPage() {
           </TabsContent>
         </Tabs>
       </div>
-
-      {/* Dialogs */}
-      {showExport && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <ExportDialog
-            customers={customers}
-            labels={labels}
-            onClose={() => setShowExport(false)}
-          />
-        </div>
-      )}
-
-      {showImport && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <ImportDialog
-            onImport={handleImport}
-            onClose={() => setShowImport(false)}
-          />
-        </div>
-      )}
     </div>
   )
 }

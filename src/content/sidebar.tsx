@@ -1,20 +1,12 @@
-import React, { useEffect, useState } from "react"
-import { useUIStore, useCustomerStore, useLabelStore } from "~/storage"
+import React, { useEffect, useState, useCallback } from "react"
+import { useCustomerStore, useLabelStore, useQuickReplyStore } from "~/storage"
 import { whatsappObserver, type ChatInfo } from "~/services/whatsapp"
 import { CustomerPanel } from "./panels/customer-panel"
 import { QuickReplyPanel } from "./panels/quick-reply-panel"
-import { AIPanel } from "./panels/ai-panel"
-import { ReminderPanel } from "./panels/reminder-panel"
-import { SearchPanel } from "./panels/search-panel"
-import { SettingsPanel } from "./panels/settings-panel"
 import { Button } from "~/components/ui/button"
 import {
   User,
   MessageSquare,
-  Sparkles,
-  Bell,
-  Search,
-  Settings,
   ChevronLeft,
   ChevronRight,
   PanelRightOpen,
@@ -22,28 +14,39 @@ import {
 } from "lucide-react"
 import { cn } from "~/utils"
 
-type ActivePanel =
-  | "customer"
-  | "quick-reply"
-  | "ai"
-  | "reminder"
-  | "search"
-  | "settings"
+type ActivePanel = "customer" | "quick-reply"
 
 export function Sidebar() {
   const [currentChat, setCurrentChat] = useState<ChatInfo | null>(null)
   const [isOpen, setIsOpen] = useState(true)
   const [activePanel, setActivePanel] = useState<ActivePanel>("customer")
   const [isCollapsed, setIsCollapsed] = useState(false)
+  const [isReady, setIsReady] = useState(false)
+
+  const { loadCustomers } = useCustomerStore()
+  const { loadLabels, initializeDefaults } = useLabelStore()
+  const { loadQuickReplies } = useQuickReplyStore()
 
   useEffect(() => {
-    // Start observing WhatsApp
+    const init = async () => {
+      await initializeDefaults() // Pastikan default label ada
+      await Promise.all([loadCustomers(), loadLabels(), loadQuickReplies()])
+      setIsReady(true)
+    }
+    init()
+
     whatsappObserver.start(
       (chat) => setCurrentChat(chat),
-      () => {} // Messages update handler
+      () => {}
     )
 
+    // Initial detect after WhatsApp loads
+    const timer = setTimeout(() => {
+      whatsappObserver.refresh()
+    }, 2000)
+
     return () => {
+      clearTimeout(timer)
       whatsappObserver.stop()
     }
   }, [])
@@ -54,35 +57,36 @@ export function Sidebar() {
   const navItems = [
     { id: "customer" as const, icon: User, label: "Customer" },
     { id: "quick-reply" as const, icon: MessageSquare, label: "Quick Reply" },
-    { id: "ai" as const, icon: Sparkles, label: "AI" },
-    { id: "reminder" as const, icon: Bell, label: "Reminder" },
-    { id: "search" as const, icon: Search, label: "Search" },
-    { id: "settings" as const, icon: Settings, label: "Settings" },
   ]
 
   const renderPanel = () => {
-    if (!currentChat && activePanel === "customer") {
+    // Still loading initial data
+    if (!isReady) {
+      return (
+        <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent mb-2" />
+          <p className="text-sm text-center">Memuat data...</p>
+        </div>
+      )
+    }
+
+    // No chat or chat not detected properly
+    if (!currentChat || !currentChat.contactName) {
       return (
         <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
           <User className="h-12 w-12 mb-2" />
-          <p className="text-sm">Select a chat to view customer info</p>
+          <p className="text-sm text-center">
+            Buka chat di WhatsApp
+          </p>
         </div>
       )
     }
 
     switch (activePanel) {
       case "customer":
-        return <CustomerPanel chat={currentChat!} />
+        return <CustomerPanel chat={currentChat} />
       case "quick-reply":
-        return <QuickReplyPanel onInsert={(text) => whatsappObserver.insertText(text)} />
-      case "ai":
-        return <AIPanel chat={currentChat!} onInsert={(text) => whatsappObserver.insertText(text)} />
-      case "reminder":
-        return <ReminderPanel chat={currentChat!} />
-      case "search":
-        return <SearchPanel />
-      case "settings":
-        return <SettingsPanel />
+        return <QuickReplyPanel onInsert={async (text) => await whatsappObserver.insertText(text)} />
       default:
         return null
     }
@@ -90,7 +94,6 @@ export function Sidebar() {
 
   return (
     <>
-      {/* Toggle Button */}
       {!isOpen && (
         <button
           onClick={toggleSidebar}
@@ -101,7 +104,6 @@ export function Sidebar() {
         </button>
       )}
 
-      {/* Sidebar */}
       <div
         className={cn(
           "fixed right-0 top-0 h-screen bg-background border-l shadow-xl transition-all duration-300 z-40 flex",
@@ -110,7 +112,6 @@ export function Sidebar() {
         )}
         style={{ position: "fixed" }}
       >
-        {/* Navigation Rail */}
         <div className="flex flex-col items-center py-4 gap-1 border-r bg-muted/30">
           <Button
             variant="ghost"
@@ -151,23 +152,17 @@ export function Sidebar() {
           </Button>
         </div>
 
-        {/* Main Content */}
         {!isCollapsed && (
           <div className="flex-1 flex flex-col overflow-hidden">
-            {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 border-b">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-5 w-5 text-primary" />
-                <h2 className="font-semibold text-sm">WA Helper AI</h2>
-              </div>
-              {currentChat && (
+              <h2 className="font-semibold text-sm">WA Helper</h2>
+              {currentChat?.contactName && (
                 <div className="text-xs text-muted-foreground truncate max-w-[150px]">
                   {currentChat.contactName}
                 </div>
               )}
             </div>
 
-            {/* Panel Content */}
             <div className="flex-1 overflow-y-auto p-4">{renderPanel()}</div>
           </div>
         )}

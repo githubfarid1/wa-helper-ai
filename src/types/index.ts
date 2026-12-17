@@ -1,5 +1,3 @@
 export * from "./customer"
 export * from "./label"
 export * from "./quick-reply"
-export * from "./reminder"
-export * from "./ai"

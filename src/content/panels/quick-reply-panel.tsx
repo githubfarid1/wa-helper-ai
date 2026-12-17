@@ -9,7 +9,7 @@ import { QuickReplyEditor } from "~/components/quick-reply-editor"
 import { Search, Plus, MessageSquare, Edit, Trash, Send } from "lucide-react"
 
 interface QuickReplyPanelProps {
-  onInsert: (text: string) => void
+  onInsert: (text: string) => Promise<void>
 }
 
 export function QuickReplyPanel({ onInsert }: QuickReplyPanelProps) {
@@ -59,19 +59,19 @@ export function QuickReplyPanel({ onInsert }: QuickReplyPanelProps) {
     }
   }
 
-  const handleUseReply = (reply: QuickReply) => {
+  const handleUseReply = async (reply: QuickReply) => {
     if (reply.variables.length > 0) {
       setSelectedReply(reply)
       setVariableValues({})
     } else {
-      onInsert(reply.content)
+      await onInsert(reply.content)
     }
   }
 
-  const handleInsertWithVariables = () => {
+  const handleInsertWithVariables = async () => {
     if (!selectedReply) return
     const text = replaceVariables(selectedReply.content, variableValues)
-    onInsert(text)
+    await onInsert(text)
     setSelectedReply(null)
     setVariableValues({})
   }

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react"
+import React, { useState } from "react"
 import { type ChatInfo } from "~/services/whatsapp"
 import { type Customer, type CustomerNote } from "~/types"
 import { useCustomerStore, useLabelStore } from "~/storage"
@@ -6,7 +6,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card"
 import { Input } from "~/components/ui/input"
 import { Textarea } from "~/components/ui/textarea"
 import { Button } from "~/components/ui/button"
-import { Badge } from "~/components/ui/badge"
 import { LabelBadge } from "~/components/label-badge"
 import {
   User,
@@ -26,38 +25,44 @@ interface CustomerPanelProps {
 export function CustomerPanel({ chat }: CustomerPanelProps) {
   const {
     customers,
+    isLoading,
     addCustomer,
-    updateCustomer,
     updateNotes,
     toggleVIP,
     addLabel,
     removeLabel,
-    getCustomerByPhone,
   } = useCustomerStore()
-  const { labels } = useLabelStore()
+  const { labels, isLoading: labelsLoading } = useLabelStore()
 
-  const [customer, setCustomer] = useState<Customer | null>(null)
   const [isEditing, setIsEditing] = useState(false)
   const [showLabelPicker, setShowLabelPicker] = useState(false)
-  const [notes, setNotes] = useState<CustomerNote>({
-    customFields: {},
+  const [notes, setNotes] = useState<CustomerNote>({ customFields: {} })
+
+  // Find customer directly from store (no cached state)
+  const customer = customers.find((c) => {
+    if (chat.contactPhone && c.phone === chat.contactPhone) return true
+    if (c.name === chat.contactName && chat.contactName) return true
+    return false
   })
 
-  useEffect(() => {
-    const existing = getCustomerByPhone(chat.contactPhone)
-    if (existing) {
-      setCustomer(existing)
-      setNotes(existing.notes)
-    } else {
-      setCustomer(null)
-      setNotes({ customFields: {} })
-    }
-  }, [chat, customers, getCustomerByPhone])
+  // Show loading while store is initializing
+  if (isLoading || labelsLoading) {
+    return (
+      <Card>
+        <CardContent className="pt-6">
+          <div className="flex flex-col items-center gap-3 text-center">
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+            <p className="text-sm text-muted-foreground">Memuat data...</p>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
 
   const handleCreateCustomer = async () => {
     const newCustomer = await addCustomer(chat.contactPhone, chat.contactName)
-    setCustomer(newCustomer)
     setIsEditing(true)
+    setNotes(newCustomer.notes)
   }
 
   const handleSaveNotes = async () => {
@@ -90,13 +95,32 @@ export function CustomerPanel({ chat }: CustomerPanelProps) {
     ? labels.filter((l) => !customer.labels.includes(l.id))
     : labels
 
+  // No chat detected
+  if (!chat.contactName) {
+    return (
+      <Card>
+        <CardContent className="pt-6">
+          <div className="flex flex-col items-center gap-3 text-center">
+            <User className="h-12 w-12 text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">
+              Pilih chat di WhatsApp
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  // Customer not found in store
   if (!customer) {
     return (
       <Card>
         <CardContent className="pt-6">
           <div className="flex flex-col items-center gap-3 text-center">
             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted">
-              <User className="h-8 w-8 text-muted-foreground" />
+              <span className="text-xl font-semibold">
+                {chat.contactName.charAt(0).toUpperCase()}
+              </span>
             </div>
             <div>
               <p className="font-medium">{chat.contactName}</p>
@@ -108,11 +132,11 @@ export function CustomerPanel({ chat }: CustomerPanelProps) {
               )}
             </div>
             <p className="text-sm text-muted-foreground">
-              No customer record found
+              Belum ada data customer
             </p>
             <Button onClick={handleCreateCustomer}>
               <Plus className="h-4 w-4 mr-2" />
-              Add Customer
+              Tambah Customer
             </Button>
           </div>
         </CardContent>
@@ -120,6 +144,7 @@ export function CustomerPanel({ chat }: CustomerPanelProps) {
     )
   }
 
+  // Customer found - show details
   return (
     <div className="space-y-4">
       {/* Customer Header */}
@@ -134,10 +159,12 @@ export function CustomerPanel({ chat }: CustomerPanelProps) {
               </div>
               <div>
                 <CardTitle className="text-base">{customer.name}</CardTitle>
-                <p className="text-xs text-muted-foreground flex items-center gap-1">
-                  <Phone className="h-3 w-3" />
-                  {customer.phone}
-                </p>
+                {customer.phone && (
+                  <p className="text-xs text-muted-foreground flex items-center gap-1">
+                    <Phone className="h-3 w-3" />
+                    {customer.phone}
+                  </p>
+                )}
               </div>
             </div>
             <Button
@@ -173,7 +200,7 @@ export function CustomerPanel({ chat }: CustomerPanelProps) {
               onClick={() => setShowLabelPicker(!showLabelPicker)}
             >
               <Tag className="h-3 w-3 mr-1" />
-              Add
+              Label
             </Button>
           </div>
 
@@ -181,10 +208,11 @@ export function CustomerPanel({ chat }: CustomerPanelProps) {
           {showLabelPicker && availableLabels.length > 0 && (
             <div className="flex flex-wrap gap-1 mb-3 p-2 bg-muted rounded-lg">
               {availableLabels.map((label) => (
-                <Badge
+                <Button
                   key={label.id}
                   variant="outline"
-                  className="cursor-pointer hover:bg-accent"
+                  size="sm"
+                  className="h-6 text-xs"
                   style={{
                     borderColor: LABEL_COLORS[label.color],
                     color: LABEL_COLORS[label.color],
@@ -192,7 +220,7 @@ export function CustomerPanel({ chat }: CustomerPanelProps) {
                   onClick={() => handleAddLabel(label.id)}
                 >
                   {label.name}
-                </Badge>
+                </Button>
               ))}
             </div>
           )}
@@ -203,12 +231,15 @@ export function CustomerPanel({ chat }: CustomerPanelProps) {
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
-            <CardTitle className="text-sm">Customer Notes</CardTitle>
+            <CardTitle className="text-sm">Catatan Customer</CardTitle>
             {!isEditing ? (
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => setIsEditing(true)}
+                onClick={() => {
+                  setNotes(customer.notes)
+                  setIsEditing(true)
+                }}
               >
                 Edit
               </Button>
@@ -223,7 +254,7 @@ export function CustomerPanel({ chat }: CustomerPanelProps) {
                 </Button>
                 <Button size="sm" onClick={handleSaveNotes}>
                   <Save className="h-4 w-4 mr-1" />
-                  Save
+                  Simpan
                 </Button>
               </div>
             )}
@@ -234,86 +265,86 @@ export function CustomerPanel({ chat }: CustomerPanelProps) {
             <>
               <div className="space-y-1">
                 <label className="text-xs text-muted-foreground">
-                  Favorite Product
+                  Produk Favorit
                 </label>
                 <Input
                   value={notes.favoriteProduct || ""}
                   onChange={(e) =>
                     setNotes({ ...notes, favoriteProduct: e.target.value })
                   }
-                  placeholder="e.g., iPhone 15 Pro"
+                  placeholder="Contoh: iPhone 15 Pro"
                 />
               </div>
               <div className="space-y-1">
                 <label className="text-xs text-muted-foreground">
-                  Last Order
+                  Order Terakhir
                 </label>
                 <Input
                   value={notes.lastOrder || ""}
                   onChange={(e) =>
                     setNotes({ ...notes, lastOrder: e.target.value })
                   }
-                  placeholder="e.g., Order #1234"
+                  placeholder="Contoh: Order #1234"
                 />
               </div>
               <div className="space-y-1">
                 <label className="text-xs text-muted-foreground">
-                  Shipping Preference
+                  Preferensi Pengiriman
                 </label>
                 <Input
                   value={notes.shippingPreference || ""}
                   onChange={(e) =>
                     setNotes({ ...notes, shippingPreference: e.target.value })
                   }
-                  placeholder="e.g., Express, JNE"
+                  placeholder="Contoh: Express, JNE"
                 />
               </div>
               <div className="space-y-1">
                 <label className="text-xs text-muted-foreground">
-                  Internal Remark
+                  Catatan Internal
                 </label>
                 <Textarea
                   value={notes.internalRemark || ""}
                   onChange={(e) =>
                     setNotes({ ...notes, internalRemark: e.target.value })
                   }
-                  placeholder="Add notes about this customer..."
+                  placeholder="Tambahkan catatan tentang customer ini..."
                   rows={3}
                 />
               </div>
             </>
           ) : (
             <div className="space-y-2 text-sm">
-              {notes.favoriteProduct && (
+              {customer.notes.favoriteProduct && (
                 <div>
-                  <span className="text-muted-foreground">Favorite:</span>{" "}
-                  {notes.favoriteProduct}
+                  <span className="text-muted-foreground">Favorit:</span>{" "}
+                  {customer.notes.favoriteProduct}
                 </div>
               )}
-              {notes.lastOrder && (
+              {customer.notes.lastOrder && (
                 <div>
-                  <span className="text-muted-foreground">Last Order:</span>{" "}
-                  {notes.lastOrder}
+                  <span className="text-muted-foreground">Order Terakhir:</span>{" "}
+                  {customer.notes.lastOrder}
                 </div>
               )}
-              {notes.shippingPreference && (
+              {customer.notes.shippingPreference && (
                 <div>
-                  <span className="text-muted-foreground">Shipping:</span>{" "}
-                  {notes.shippingPreference}
+                  <span className="text-muted-foreground">Pengiriman:</span>{" "}
+                  {customer.notes.shippingPreference}
                 </div>
               )}
-              {notes.internalRemark && (
+              {customer.notes.internalRemark && (
                 <div>
-                  <span className="text-muted-foreground">Notes:</span>{" "}
-                  {notes.internalRemark}
+                  <span className="text-muted-foreground">Catatan:</span>{" "}
+                  {customer.notes.internalRemark}
                 </div>
               )}
-              {!notes.favoriteProduct &&
-                !notes.lastOrder &&
-                !notes.shippingPreference &&
-                !notes.internalRemark && (
+              {!customer.notes.favoriteProduct &&
+                !customer.notes.lastOrder &&
+                !customer.notes.shippingPreference &&
+                !customer.notes.internalRemark && (
                   <p className="text-muted-foreground text-xs">
-                    No notes added yet
+                    Belum ada catatan
                   </p>
                 )}
             </div>

@@ -1,6 +1,2 @@
 export { CustomerPanel } from "./customer-panel"
 export { QuickReplyPanel } from "./quick-reply-panel"
-export { AIPanel } from "./ai-panel"
-export { ReminderPanel } from "./reminder-panel"
-export { SearchPanel } from "./search-panel"
-export { SettingsPanel } from "./settings-panel"
